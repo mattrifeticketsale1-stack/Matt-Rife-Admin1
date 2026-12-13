@@ -1,0 +1,326 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#09070e">
+<title>Matt Rife | Admin Control Center</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#09070e;color:#fff;
+ font-family:Arial,sans-serif;min-height:100vh;
+}
+header{
+ padding:22px;background:#120e1b;
+ border-bottom:1px solid #332442;
+ display:flex;justify-content:space-between;
+ align-items:center;gap:12px;
+}
+.logo{font-weight:900;letter-spacing:1px}
+.logo span{color:#a98aff}
+button{
+ border:0;padding:13px 18px;border-radius:10px;
+ background:#a98aff;color:#100b19;font-weight:800;
+ cursor:pointer;
+}
+input,textarea{
+ width:100%;padding:14px;margin:8px 0 15px;
+ border:1px solid #382d48;border-radius:10px;
+ background:#15111d;color:white;font-size:15px;
+}
+textarea{min-height:90px;resize:vertical}
+label{font-size:13px;color:#c8badb}
+.container{max-width:1000px;margin:auto;padding:22px}
+.panel{
+ background:#15111d;border:1px solid #332442;
+ padding:22px;border-radius:16px;margin-bottom:20px;
+}
+h2{font-size:19px}
+h3{color:#c6aaff}
+.hidden{display:none!important}
+.login{max-width:420px;margin:90px auto;padding:20px}
+.event{
+ padding:16px;background:#201a2b;
+ border:1px solid #3b2e4e;border-radius:12px;
+ margin:12px 0;
+}
+.event button{margin:5px 4px 0 0}
+.danger{background:#e64c64;color:white}
+.secondary{background:#342744;color:white}
+small{color:#b7a9c8}
+.status{color:#c5a9ff;font-size:13px}
+</style>
+</head>
+
+<body>
+
+<header>
+ <div class="logo">MATT RIFE <span>ADMIN</span></div>
+ <button id="logoutBtn" class="hidden">LOG OUT</button>
+</header>
+
+<section id="loginScreen" class="login">
+ <div class="panel">
+  <h2>Admin Authentication</h2>
+  <p><small>Sign in with your authorized admin account.</small></p>
+  <label>Email Address</label>
+  <input id="email" type="email" placeholder="Admin email">
+  <label>Password</label>
+  <input id="password" type="password" placeholder="Password">
+  <button id="loginBtn" style="width:100%">SECURE LOGIN</button>
+  <p id="loginMessage" class="status"></p>
+ </div>
+</section>
+
+<main id="dashboard" class="container hidden">
+
+ <div class="panel">
+  <h2>Control Center</h2>
+  <p class="status">Firebase connection active</p>
+  <p>Manage your website content below.</p>
+ </div>
+
+ <div class="panel">
+  <h2>Add / Edit Show</h2>
+  <input id="showId" type="hidden">
+
+  <label>Show / Event Name</label>
+  <input id="showName" placeholder="Matt Rife Live">
+
+  <label>Event Date</label>
+  <input id="showDate" type="date">
+
+  <label>Venue</label>
+  <input id="showVenue" placeholder="Venue name">
+
+  <label>City / Country</label>
+  <input id="showLocation" placeholder="London, UK">
+
+  <label>Ticket Link</label>
+  <input id="showLink" type="url" placeholder="https://...">
+
+  <label>Event Description</label>
+  <textarea id="showDescription" placeholder="Event details"></textarea>
+
+  <button id="saveShow">SAVE SHOW</button>
+  <button id="cancelEdit" class="secondary hidden">CANCEL EDIT</button>
+  <p id="showMessage" class="status"></p>
+ </div>
+
+ <div class="panel">
+  <h2>Manage Shows</h2>
+  <div id="showsList">Loading shows...</div>
+ </div>
+
+ <div class="panel">
+  <h2>Website Announcement</h2>
+  <label>Announcement Message</label>
+  <textarea id="announcement" placeholder="Enter announcement"></textarea>
+  <button id="saveAnnouncement">PUBLISH ANNOUNCEMENT</button>
+  <p id="announcementMessage" class="status"></p>
+ </div>
+
+</main>
+
+<script type="module">
+import { initializeApp } from
+"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+
+import {
+ getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut
+} from
+"https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+
+import {
+ getFirestore,collection,addDoc,getDocs,doc,
+ updateDoc,deleteDoc,setDoc,getDoc,serverTimestamp
+} from
+"https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+const firebaseConfig = {
+ apiKey: "AIzaSyCH5jYgPEke6Qw4j3wDXpq-ZhMx4hQ7INg",
+ authDomain: "matt-rife-admin-946db.firebaseapp.com",
+ projectId: "matt-rife-admin-946db",
+ storageBucket: "matt-rife-admin-946db.firebasestorage.app",
+ messagingSenderId: "32315496006",
+ appId: "1:32315496006:web:dcca909fc4415a9c391c47",
+ measurementId: "G-WT7G6331NQ"
+};
+
+const app=initializeApp(firebaseConfig);
+const auth=getAuth(app);
+const db=getFirestore(app);
+
+const $=id=>document.getElementById(id);
+
+$("loginBtn").addEventListener("click",async()=>{
+ $("loginMessage").textContent="Signing in...";
+ try{
+  await signInWithEmailAndPassword(
+   auth,$("email").value.trim(),$("password").value
+  );
+  $("loginMessage").textContent="";
+ }catch(error){
+  $("loginMessage").textContent=error.message;
+ }
+});
+
+$("logoutBtn").addEventListener("click",()=>signOut(auth));
+
+onAuthStateChanged(auth,async user=>{
+ const allowed=user && await isAdmin(user);
+ $("loginScreen").classList.toggle("hidden",!!allowed);
+ $("dashboard").classList.toggle("hidden",!allowed);
+ $("logoutBtn").classList.toggle("hidden",!allowed);
+
+ if(user && !allowed){
+  await signOut(auth);
+  $("loginMessage").textContent="This account is not authorized as an admin.";
+ }
+ if(allowed){
+  loadShows();
+  loadAnnouncement();
+ }
+});
+
+async function isAdmin(user){
+ try{
+  const snap=await getDoc(doc(db,"admins",user.uid));
+  return snap.exists() && snap.data().active===true;
+ }catch(e){
+  console.error(e);
+  return false;
+ }
+}
+
+async function loadShows(){
+ const list=$("showsList");
+ list.textContent="Loading...";
+ try{
+  const snap=await getDocs(collection(db,"shows"));
+  list.innerHTML="";
+  if(snap.empty){
+   list.textContent="No shows added yet.";
+   return;
+  }
+  snap.forEach(item=>{
+   const data=item.data();
+   const card=document.createElement("div");
+   card.className="event";
+
+   const title=document.createElement("h3");
+   title.textContent=data.name||"Untitled show";
+   const details=document.createElement("p");
+   details.textContent=
+    `${data.date||""} • ${data.venue||""} • ${data.location||""}`;
+   const description=document.createElement("p");
+   description.textContent=data.description||"";
+
+   const edit=document.createElement("button");
+   edit.textContent="EDIT";
+   edit.onclick=()=>editShow(item.id,data);
+
+   const remove=document.createElement("button");
+   remove.textContent="DELETE";
+   remove.className="danger";
+   remove.onclick=()=>removeShow(item.id);
+
+   card.append(title,details,description,edit,remove);
+   list.appendChild(card);
+  });
+ }catch(e){
+  list.textContent="Could not load shows: "+e.message;
+ }
+}
+
+$("saveShow").addEventListener("click",async()=>{
+ const name=$("showName").value.trim();
+ if(!name){
+  $("showMessage").textContent="Enter a show name.";
+  return;
+ }
+
+ const data={
+  name,
+  date:$("showDate").value,
+  venue:$("showVenue").value.trim(),
+  location:$("showLocation").value.trim(),
+  link:$("showLink").value.trim(),
+  description:$("showDescription").value.trim(),
+  updatedAt:serverTimestamp()
+ };
+
+ try{
+  const id=$("showId").value;
+  if(id){
+   await updateDoc(doc(db,"shows",id),data);
+  }else{
+   data.createdAt=serverTimestamp();
+   await addDoc(collection(db,"shows"),data);
+  }
+  clearForm();
+  $("showMessage").textContent="Show saved successfully.";
+  loadShows();
+ }catch(e){
+  $("showMessage").textContent=e.message;
+ }
+});
+
+function editShow(id,data){
+ $("showId").value=id;
+ $("showName").value=data.name||"";
+ $("showDate").value=data.date||"";
+ $("showVenue").value=data.venue||"";
+ $("showLocation").value=data.location||"";
+ $("showLink").value=data.link||"";
+ $("showDescription").value=data.description||"";
+ $("cancelEdit").classList.remove("hidden");
+ window.scrollTo({top:0,behavior:"smooth"});
+}
+
+function clearForm(){
+ ["showId","showName","showDate","showVenue",
+ "showLocation","showLink","showDescription"]
+ .forEach(id=>$(id).value="");
+ $("cancelEdit").classList.add("hidden");
+}
+
+$("cancelEdit").addEventListener("click",clearForm);
+
+async function removeShow(id){
+ if(!confirm("Delete this show permanently?"))return;
+ try{
+  await deleteDoc(doc(db,"shows",id));
+  loadShows();
+ }catch(e){
+  alert(e.message);
+ }
+}
+
+$("saveAnnouncement").addEventListener("click",async()=>{
+ try{
+  await setDoc(doc(db,"site","announcement"),{
+   message:$("announcement").value.trim(),
+   updatedAt:serverTimestamp()
+  });
+  $("announcementMessage").textContent="Announcement published!";
+ }catch(e){
+  $("announcementMessage").textContent=e.message;
+ }
+});
+
+async function loadAnnouncement(){
+ try{
+  const snap=await getDoc(doc(db,"site","announcement"));
+  $("announcement").value=snap.exists()?snap.data().message||"":"";
+ }catch(e){
+  $("announcementMessage").textContent=e.message;
+ }
+}
+</script>
+</body>
+    </html>
+  
